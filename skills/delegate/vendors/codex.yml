@@ -1,0 +1,113 @@
+# vendors/codex.yml — Codex CLI vendor config for /delegate skill
+#
+# Read by scripts/invoke.sh. Format is a minimal flat YAML; reader is
+# grep-based (no full YAML parser dependency).
+
+name: codex
+cli: codex
+
+# Model resolution policy (in priority order):
+#   1. Caller's --model flag (explicit override)
+#   2. ~/.codex/config.toml [model] key (user's pinned default)
+#   3. Codex CLI's own bundled default (auto-bumps when CLI is updated)
+#
+# We deliberately do NOT hardcode a model version here — vendor CLIs track
+# "current frontier" via their own release cycle. Hardcoding would require
+# manual revision every time a new model ships. Empty default_model means
+# the adapter omits `-m` from the codex invocation, letting the CLI/config
+# default apply.
+default_model: ""
+
+# For reference only — the model the first trials ran against on 2026-04-30
+# (does not affect runtime resolution):
+first_trials_model: gpt-5.5
+
+# CLI binary version this config was last checked against. Nothing checks it at
+# run time; if Codex behaves differently, compare `codex --version` with this.
+# Last checked end to end on 0.128.0 (2026-05-14).
+expected_cli_version: "0.128.0"
+
+# Cost-estimate per invocation (rough order of magnitude, USD cents).
+# Used for receipt audit-trail; not for hard cost-gating.
+cost_per_invocation_estimate_cents: 5
+
+# Mandatory flag set. invoke.sh and codex-adapter.sh
+# encode these as constants; this section documents them for human readers.
+mandatory_flags:
+  - "--json"                       # JSONL event stream
+  - "--ephemeral"                  # skip per-session rollouts (telemetry sqlite still writes)
+  - "--sandbox read-only"          # no foreign-agent filesystem writes
+  - "--skip-git-repo-check"        # allow running outside a git repo
+  - "-C <cwd>"                     # scoped working directory
+  - "-m <model>"                   # explicit model
+
+# Output shape contract — what the adapter expects to extract from the JSONL.
+output_shape:
+  type: jsonl_event_stream
+  events_observed:
+    - thread.started
+    - turn.started
+    - item.started      # tool use kickoff
+    - item.completed    # agent_message | command_execution | error
+    - turn.completed    # carries usage telemetry
+  agent_message_extraction: |
+    Find the LAST `item.completed` event with `item.type == "agent_message"`.
+    Skip the first `item.completed` if `item.type == "error"` (deprecated-config warning).
+    Extract `item.text` as the parsed agent output.
+  usage_extraction: |
+    From the `turn.completed` event, extract `usage.{input_tokens, cached_input_tokens, output_tokens}`.
+
+# Schema enforcement — server-side, verified empirically 2026-04-30.
+schema_enforcement:
+  flag: "--output-schema <FILE>"
+  enforced_at: server_side  # API-level, not prompt-engineered
+  empirical_evidence: |
+    Prompt "List 3 colors" + schema requiring {colors: array<string>} returned
+    canonical {"colors":["red","blue","green"]} without prompt instruction.
+  caveat: |
+    Schema-prompt conflict (e.g., schema attached + prompt "do NOT output JSON")
+    DEADLOCKS the model. Mandatory timeout wrapper. invoke.sh enforces this.
+
+# Disk persistence — what writes regardless of --ephemeral.
+disk_persistence:
+  ephemeral_skips:
+    - ~/.codex/sessions/*/rollout-*.jsonl
+  ephemeral_does_NOT_skip:
+    - ~/.codex/logs_2.sqlite
+    - ~/.codex/state_*.sqlite-wal
+    - ~/.codex/models_cache.json
+    - ~/.codex/cache/codex_apps_tools/*.json
+  implication: |
+    --ephemeral does NOT mean "zero disk writes." Telemetry sqlite, model cache,
+    and app-tools cache always persist. Forbid raw secrets in prompts.
+
+# Refusal detection — process-level success fires on refusal too.
+# Discriminators:
+refusal_detection:
+  schema_fittable_tasks: |
+    If --output-schema is provided, refusal manifests as schema-validation
+    failure (canonical and easy to detect).
+  prose_tasks: |
+    Content-inspection regex against agent_message.text. See post-check.sh.
+
+# Known gotchas + workarounds.
+known_gotchas:
+  - issue: "Non-fatal `error` item prepended to every JSONL stream (deprecated config warning)"
+    workaround: "Adapter skips the first `item.completed` if `item.type == \"error\"` AND it precedes `turn.started`."
+  - issue: "Model identifier NOT in stdout JSONL stream — only in rollout files"
+    workaround: "Adapter records `-m` value at invocation time; trusts CLI honored it."
+  - issue: "Schema-prompt conflict deadlocks at 60s+"
+    workaround: "Mandatory `timeout 300` wrapper at invoke.sh."
+  - issue: "Default model can hit subscription quota"
+    workaround: "Caller supplies `--model`; or set default_model above."
+
+# Trust floor.
+trust_floor:
+  level: single_user_machine
+  forgeable_signals:
+    - token_counts (self-reported by CLI binary)
+    - latency (timestamp self-reported)
+    - tool_use audit (CLI-controlled, but exit codes are OS-reported = harder to fake)
+  hardening_for_higher_trust:
+    - "shasum -a 256 $(which codex) and pin in vendors/codex.yml"
+    - "OS-level sandbox-exec / seatbelt logs (not covered)"

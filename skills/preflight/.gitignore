@@ -1,0 +1,5 @@
+# Tier 2 installs its packages next to the skill (SKILL.md, Step 3); keep them out of version control.
+node_modules/
+package.json
+bun.lock
+bun.lockb

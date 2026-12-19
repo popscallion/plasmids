@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- A tiny page to sweep: a canvas whose blur comes from a URL flag (?blur=N, the rows) and whose position is set
+     exactly by window.setT(t) (the columns). Serve this folder and point config-example.ts at it. -->
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body{margin:0;background:#111}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas>
+<script>
+const blur = Number(new URLSearchParams(location.search).get('blur') || 0);
+const c = document.getElementById('c'), g = c.getContext('2d');
+function draw(t) {
+  c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+  g.filter = blur ? `blur(${blur * devicePixelRatio}px)` : 'none';
+  g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height);
+  const x = (0.15 + 0.7 * t) * c.width, y = c.height / 2, r = 0.12 * c.width;
+  const grad = g.createRadialGradient(x, y, 0, x, y, r);
+  grad.addColorStop(0, '#ffd166'); grad.addColorStop(1, '#ef476f');
+  g.fillStyle = grad; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+}
+window.setT = draw; draw(0);
+</script>

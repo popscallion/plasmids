@@ -1,0 +1,443 @@
+<title>__TITLE__</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a comparison bench — a rows × columns contact matrix on a dark neutral surround, and a
+   full-screen loupe that compares one cell against the reference row. Deliberately single-theme
+   dark: renders are judged against a quiet surround, and a light page would skew the eye. */
+:root {
+	color-scheme: dark;
+	--ground: #0f0e14;
+	--panel: #17161f;
+	--raised: #201f2b;
+	--line: #2d2b3b;
+	--fg: #e8e6f0;
+	--muted: #9d9aae;
+	--accent: #9a7bff;
+	--accent-ink: #0f0e14;
+	--sev-none: #5b6170;
+	--sev-slight: #4fb3a5;
+	--sev-moderate: #e0b04a;
+	--sev-large: #e2655a;
+	--font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-data: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+	--step--1: 0.8125rem;
+	--step-0: 0.9375rem;
+	--step-3: 1.75rem;
+}
+* { box-sizing: border-box; }
+body {
+	background: var(--ground);
+	color: var(--fg);
+	font-family: var(--font-ui);
+	font-size: var(--step-0);
+	line-height: 1.5;
+	padding-inline: 16px;
+	padding-block: 24px 48px;
+}
+.wrap { max-width: 1180px; margin-inline: auto; display: grid; gap: 28px; }
+header { display: grid; gap: 10px; max-width: 70ch; }
+h1 { font-size: var(--step-3); font-weight: 800; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); margin: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-family: var(--font-data); font-size: var(--step--1); color: var(--muted); margin: 0; padding: 0; list-style: none; }
+.facts b { color: var(--fg); font-weight: 600; }
+.dim { color: var(--muted); font-weight: 400; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: var(--step--1); color: var(--muted); }
+.legend .key { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.matrix-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+table { border-collapse: separate; border-spacing: 0; width: 100%; }
+th, td { padding: 10px; vertical-align: top; border-bottom: 1px solid var(--line); }
+tr:last-child td, tr:last-child th { border-bottom: 0; }
+thead th { font-weight: 600; text-align: left; font-size: var(--step--1); color: var(--muted); position: sticky; top: 0; background: var(--panel); }
+thead th .colname { display: block; color: var(--fg); font-size: var(--step-0); }
+thead th .sub { font-family: var(--font-data); }
+th.rowhead { position: sticky; left: 0; background: var(--panel); z-index: 1; width: 220px; min-width: 190px; text-align: left; font-weight: 400; border-right: 1px solid var(--line); }
+td { min-width: 120px; }
+.rowname { font-family: var(--font-data); font-weight: 600; font-size: var(--step-0); color: var(--fg); overflow-wrap: anywhere; }
+.tag { display: inline-block; margin-top: 4px; font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--line); color: var(--muted); }
+.tag.ref { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.tag.trade { color: var(--sev-slight); border-color: color-mix(in srgb, var(--sev-slight) 45%, transparent); }
+.tag.content { color: var(--sev-large); border-color: color-mix(in srgb, var(--sev-large) 45%, transparent); }
+.rowdesc { color: var(--muted); font-size: var(--step--1); margin: 6px 0 0; }
+.cost { margin-top: 8px; font-family: var(--font-data); font-size: var(--step--1); color: var(--fg); }
+.cell { display: grid; gap: 6px; width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.thumb { position: relative; border-radius: 4px; overflow: hidden; background: #000; aspect-ratio: var(--aspect); max-width: 100%; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--sev, var(--sev-none)); }
+.cell:hover .thumb, .cell:focus-visible .thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cell:focus-visible { outline: none; }
+.nums { font-family: var(--font-data); font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.nums b { color: var(--fg); font-weight: 600; }
+.notes { display: grid; gap: 8px; max-width: 72ch; color: var(--muted); font-size: var(--step--1); }
+.notes p { margin: 0; }
+.notes b { color: var(--fg); font-weight: 600; }
+.loupe { position: fixed; inset: 0; background: #000; z-index: 10; display: grid; grid-template-rows: auto 1fr; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; padding-top: calc(10px + env(safe-area-inset-top, 0px)); background: var(--panel); border-bottom: 1px solid var(--line); }
+.bar .title { font-family: var(--font-data); font-weight: 600; min-width: 0; }
+.bar .spacer { flex: 1 1 auto; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button, .btn { background: var(--raised); color: var(--fg); border: 0; font: inherit; font-size: var(--step--1); padding: 6px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn { border: 1px solid var(--line); border-radius: 6px; }
+.btn:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn.hold { user-select: none; -webkit-user-select: none; touch-action: none; }
+.btn.hold.on { background: var(--accent); color: var(--accent-ink); }
+.showing { font-family: var(--font-data); font-size: var(--step--1); padding: 3px 8px; border-radius: 4px; background: var(--raised); color: var(--muted); }
+.showing.isref { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.stage { overflow: auto; display: flex; gap: 12px; padding: 12px; min-height: 0; }
+.pane { position: relative; flex: 0 0 auto; margin-inline: auto; }
+.pane .label { position: absolute; top: 6px; left: 6px; font-family: var(--font-data); font-size: 0.72rem; background: rgb(0 0 0 / 0.7); color: #fff; padding: 2px 6px; border-radius: 3px; pointer-events: none; }
+.pane img, .pane canvas { display: block; width: var(--img-w); height: auto; }
+.pane .over { position: absolute; inset: 0; }
+.stage.fit .pane img, .stage.fit .pane canvas { width: auto; height: var(--fit-h); max-width: none; }
+.loading { color: var(--muted); font-family: var(--font-data); font-size: var(--step--1); margin: auto; }
+.help { font-size: 0.72rem; color: var(--muted); }
+@media (max-width: 720px) {
+	.help { display: none; }
+	.only-wide { display: none !important; }
+	.bar { gap: 6px; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
+	.bar .title { flex: 1 1 100%; font-size: var(--step--1); }
+	.bar .title .dim, .showing, .bar .spacer { display: none; }
+	.seg button, .btn { padding: 5px 8px; font-size: 0.75rem; }
+	/* Device size is the target's CSS width: no padding, so on that device it is exactly the screen. */
+	.stage { padding: 0; gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+	<header>
+		<h1 id="h1"></h1>
+		<p class="lede" id="lede"></p>
+		<ul class="facts" id="facts"></ul>
+	</header>
+	<div class="legend" id="legend"></div>
+	<div class="matrix-scroll">
+		<table id="matrix">
+			<thead><tr id="colhead"><th class="rowhead" id="rowslabel"></th></tr></thead>
+			<tbody id="rows"></tbody>
+		</table>
+	</div>
+	<div class="notes" id="notes"></div>
+</div>
+
+<div class="loupe" id="loupe" role="dialog" aria-modal="true" aria-labelledby="ltitle" hidden>
+	<div class="bar">
+		<button class="btn" id="close" aria-label="Close comparison">✕ Close</button>
+		<span class="title" id="ltitle"></span>
+		<span class="showing" id="showing" aria-live="polite"></span>
+		<span class="spacer"></span>
+		<span class="seg" role="group" aria-label="Column">
+			<button id="kprev" aria-label="Previous column">◀</button>
+			<button id="knext" aria-label="Next column">▶</button>
+		</span>
+		<span class="seg" role="group" aria-label="Row">
+			<button id="rprev" aria-label="Previous row">▲</button>
+			<button id="rnext" aria-label="Next row">▼</button>
+		</span>
+		<span class="seg" role="group" aria-label="Compare mode" id="modes">
+			<button data-mode="flip" aria-pressed="true">Flip</button>
+			<button data-mode="side" class="only-wide" aria-pressed="false">Side by side</button>
+			<button data-mode="diff" aria-pressed="false">Difference ×8</button>
+		</span>
+		<button class="btn hold" id="hold"></button>
+		<button class="btn" id="blink" aria-pressed="false">Blink</button>
+		<span class="seg" role="group" aria-label="Size" id="sizes">
+			<button data-size="device" aria-pressed="true" id="devicesize"></button>
+			<button data-size="pixel" aria-pressed="false">1:1 pixels</button>
+			<button data-size="fit" aria-pressed="false">Fit</button>
+		</span>
+		<span class="help" id="help"></span>
+	</div>
+	<div class="stage" id="stage"></div>
+</div>
+
+<script>
+const M = __MANIFEST__;
+const STATS = __STATS__;
+const COST = __COST__;
+const REF = M.reference;
+const ROWS = M.rows;
+const COLS = M.cols;
+const SIZE = STATS.__size;
+const DEVICE = M.device || { cssWidth: SIZE.w, label: 'Device size' };
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const $ = (id) => document.getElementById(id);
+const sev = (s) => (s.max <= Math.max(2, STATS.__floor || 0) ? 'none' : s.over8 < 0.5 ? 'slight' : s.over8 < 10 ? 'moderate' : 'large');
+const img = (r, c, thumb) => `img/${r}-${c}${thumb ? '-thumb' : ''}.webp`;
+const stat = (r, c) => STATS[`${r}-${c}`];
+const colName = (k) => COLS[k].label || COLS[k].id;
+// The mean luminance change, signed (older stats files have none).
+const signedText = (s) => (typeof s.signed === 'number' ? ` · mean ${s.signed > 0 ? '+' : ''}${s.signed.toFixed(2)}` : '');
+
+// --- Header, legend, notes ---
+$('h1').textContent = M.title;
+$('lede').innerHTML = M.lede || '';
+$('facts').innerHTML = (M.facts || []).map((f) => `<li>${f}</li>`).join('');
+const floorText = STATS.__floor == null ? 'not measured' : STATS.__floor === 0 ? '0 — the capture is deterministic' : `${STATS.__floor} levels — differences at or under it are capture noise`;
+$('legend').innerHTML =
+	`<span>Difference from <b>${esc(REF)}</b>:</span>` +
+	`<span class="key"><span class="swatch" style="background:var(--sev-none)"></span>none (at the floor)</span>` +
+	`<span class="key"><span class="swatch" style="background:var(--sev-slight)"></span>slight (&lt; 0.5 % of pixels off by &gt; 8)</span>` +
+	`<span class="key"><span class="swatch" style="background:var(--sev-moderate)"></span>moderate (0.5–10 %)</span>` +
+	`<span class="key"><span class="swatch" style="background:var(--sev-large)"></span>large (≥ 10 %)</span>` +
+	`<span>noise floor: ${floorText}</span>`;
+const notes = [
+	`<p><b>Reading a cell.</b> <span style="font-family:var(--font-data)">Δmax</span> is the largest change of any pixel from ${esc(REF)} in the same column, in 8-bit levels (0–255). <span style="font-family:var(--font-data)">&gt;8</span> is the share of pixels changed by more than 8 levels. <span style="font-family:var(--font-data)">mean</span> is the average brightness change: negative is darker than ${esc(REF)}.</p>`,
+	...(M.notes || []).map((n) => `<p>${n}</p>`),
+	...(COST && COST.__note ? [`<p>${COST.__note}</p>`] : [])
+];
+$('notes').innerHTML = notes.join('');
+$('rowslabel').innerHTML = M.rowsLabel || 'Row';
+$('hold').textContent = `Hold for ${REF}`;
+$('devicesize').textContent = DEVICE.label || 'Device size';
+$('help').textContent = `← → column · ↑ ↓ row · hold Space for ${REF} · B blink · D difference · Esc close`;
+document.documentElement.style.setProperty('--aspect', `${SIZE.w} / ${SIZE.h}`);
+
+// --- Matrix ---
+const head = $('colhead');
+COLS.forEach((c) => {
+	const th = document.createElement('th');
+	th.innerHTML = `<span class="colname">${esc(c.label || c.id)}</span>${c.sub ? `<span class="sub">${esc(c.sub)}</span>` : ''}`;
+	head.appendChild(th);
+});
+const body = $('rows');
+ROWS.forEach((row, r) => {
+	const tr = document.createElement('tr');
+	const th = document.createElement('th');
+	th.className = 'rowhead';
+	th.scope = 'row';
+	const tag = row.id === REF ? ['ref', 'reference'] : row.tag;
+	const c = COST && COST[row.id];
+	th.innerHTML =
+		`<div class="rowname">${esc(row.label || row.id)}</div>` +
+		(tag ? `<span class="tag ${esc(tag[0])}">${esc(tag[1])}</span>` : '') +
+		(row.desc ? `<p class="rowdesc">${row.desc}</p>` : '') +
+		(c ? `<div class="cost">${c}</div>` : '');
+	tr.appendChild(th);
+	COLS.forEach((col, k) => {
+		const s = stat(row.id, col.id);
+		const td = document.createElement('td');
+		const b = document.createElement('button');
+		b.className = 'cell';
+		b.style.setProperty('--sev', `var(--sev-${sev(s)})`);
+		b.setAttribute('aria-label', `${row.id} at ${colName(k)}: largest change ${s.max} levels, ${s.over8} % of pixels over 8`);
+		b.innerHTML =
+			`<div class="thumb"><img src="${img(row.id, col.id, true)}" alt=""></div>` +
+			(row.id === REF ? `<div class="nums">reference</div>` : `<div class="nums">Δmax <b>${s.max}</b> · &gt;8 <b>${s.over8}%</b><br>&gt;2 ${s.over2}%${signedText(s)}</div>`);
+		b.addEventListener('click', () => openLoupe(r, k, b));
+		td.appendChild(b);
+		tr.appendChild(td);
+	});
+	body.appendChild(tr);
+});
+
+// --- Loupe ---
+const loupe = $('loupe');
+const stage = $('stage');
+const firstOther = Math.max(0, ROWS.findIndex((r) => r.id !== REF));
+const state = { r: firstOther, k: 0, mode: 'flip', size: 'device', ref: false, blink: null, opener: null };
+const diffCache = new Map();
+const loaded = new Map();
+function load(src) {
+	if (!loaded.has(src)) {
+		loaded.set(src, new Promise((res, rej) => {
+			const im = new Image();
+			im.decoding = 'async';
+			im.onload = () => res(im);
+			im.onerror = rej;
+			im.src = src;
+		}));
+	}
+	return loaded.get(src);
+}
+function sizeVars() {
+	const dpr = window.devicePixelRatio || 1;
+	const w = state.size === 'pixel' ? SIZE.w / dpr : DEVICE.cssWidth;
+	stage.style.setProperty('--img-w', `${w}px`);
+	stage.style.setProperty('--fit-h', `${Math.max(200, stage.clientHeight - 24)}px`);
+	stage.classList.toggle('fit', state.size === 'fit');
+}
+async function diffCanvas(r, k) {
+	const key = `${r}-${k}`;
+	if (diffCache.has(key)) return diffCache.get(key);
+	const col = COLS[k].id;
+	const [a, b] = await Promise.all([load(img(REF, col)), load(img(ROWS[r].id, col))]);
+	const w = a.naturalWidth, h = a.naturalHeight;
+	const read = (im) => {
+		const c = document.createElement('canvas');
+		c.width = w; c.height = h;
+		const g = c.getContext('2d', { willReadFrequently: true });
+		g.drawImage(im, 0, 0);
+		return g.getImageData(0, 0, w, h);
+	};
+	const A = read(a).data, B = read(b);
+	const D = B.data;
+	for (let i = 0; i < D.length; i += 4) {
+		const m = Math.max(Math.abs(A[i] - D[i]), Math.abs(A[i + 1] - D[i + 1]), Math.abs(A[i + 2] - D[i + 2]));
+		const v = Math.min(255, m * 8);
+		// dark → violet → white: small changes read violet, large ones burn to white
+		D[i] = v < 128 ? v * 1.2 : 154 + (v - 128) * 0.8;
+		D[i + 1] = v < 128 ? v * 0.55 : 70 + (v - 128) * 1.45;
+		D[i + 2] = v < 128 ? v * 2 : 255;
+		D[i + 3] = 255;
+	}
+	const out = document.createElement('canvas');
+	out.width = w; out.height = h;
+	out.getContext('2d').putImageData(B, 0, 0);
+	diffCache.set(key, out);
+	return out;
+}
+function pane(label, node) {
+	const p = document.createElement('div');
+	p.className = 'pane';
+	p.appendChild(node);
+	const l = document.createElement('span');
+	l.className = 'label';
+	l.textContent = label;
+	p.appendChild(l);
+	return p;
+}
+function setShowing() {
+	const s = $('showing');
+	const row = ROWS[state.r].id;
+	if (state.mode === 'flip') {
+		s.textContent = state.ref ? `showing ${REF}` : `showing ${row}`;
+		s.classList.toggle('isref', state.ref);
+	} else {
+		s.textContent = state.mode === 'side' ? `${REF} | ${row}` : `|${row} − ${REF}| × 8`;
+		s.classList.remove('isref');
+	}
+}
+let renderToken = 0;
+async function render() {
+	const token = ++renderToken;
+	const { r, k, mode } = state;
+	const row = ROWS[r].id;
+	const col = COLS[k].id;
+	const s = stat(row, col);
+	$('ltitle').innerHTML = `${esc(ROWS[r].label || row)} · ${esc(colName(k))} <span class="dim">Δmax ${s.max} · &gt;8 ${s.over8}%${signedText(s)}</span>`;
+	for (const b of $('modes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+	for (const b of $('sizes').children) b.setAttribute('aria-pressed', String(b.dataset.size === state.size));
+	$('hold').hidden = mode !== 'flip';
+	$('blink').hidden = mode !== 'flip';
+	setShowing();
+	stage.replaceChildren(Object.assign(document.createElement('p'), { className: 'loading', textContent: 'Loading full-resolution images…' }));
+	sizeVars();
+	let nodes;
+	if (mode === 'diff') {
+		nodes = [pane('difference ×8', await diffCanvas(r, k))];
+	} else {
+		const [n, v] = await Promise.all([load(img(REF, col)), load(img(row, col))]);
+		if (mode === 'side') {
+			nodes = [pane(REF, n.cloneNode()), pane(row, v.cloneNode())];
+		} else {
+			const p = pane('', v.cloneNode());
+			const over = n.cloneNode();
+			over.className = 'over';
+			over.id = 'refover';
+			over.hidden = !state.ref;
+			p.insertBefore(over, p.querySelector('.label'));
+			p.querySelector('.label').id = 'flabel';
+			nodes = [p];
+		}
+	}
+	if (token !== renderToken) return;
+	stage.replaceChildren(...nodes);
+	updateFlipLabel();
+	[k - 1, k + 1].filter((x) => x >= 0 && x < COLS.length).forEach((x) => { load(img(row, COLS[x].id)); load(img(REF, COLS[x].id)); });
+}
+function updateFlipLabel() {
+	const over = document.getElementById('refover');
+	const lab = document.getElementById('flabel');
+	if (over) over.hidden = !state.ref;
+	if (lab) lab.textContent = state.ref ? REF : ROWS[state.r].id;
+	$('hold').classList.toggle('on', state.ref);
+	setShowing();
+}
+function setRef(on) {
+	if (state.mode !== 'flip' || state.ref === on) return;
+	state.ref = on;
+	updateFlipLabel();
+}
+function stopBlink() {
+	if (state.blink) clearInterval(state.blink);
+	state.blink = null;
+	$('blink').setAttribute('aria-pressed', 'false');
+}
+function toggleBlink() {
+	if (state.blink) { stopBlink(); setRef(false); return; }
+	state.blink = setInterval(() => setRef(!state.ref), 500);
+	$('blink').setAttribute('aria-pressed', 'true');
+}
+function go(dr, dk) {
+	stopBlink();
+	state.ref = false;
+	state.r = (state.r + dr + ROWS.length) % ROWS.length;
+	state.k = Math.min(COLS.length - 1, Math.max(0, state.k + dk));
+	render();
+}
+function openLoupe(r, k, opener) {
+	Object.assign(state, { r, k, ref: false, opener });
+	if (state.mode === 'side' && window.innerWidth < 720) state.mode = 'flip';
+	loupe.hidden = false;
+	document.body.style.overflow = 'hidden';
+	render();
+	$('close').focus();
+}
+function closeLoupe() {
+	stopBlink();
+	loupe.hidden = true;
+	document.body.style.overflow = '';
+	state.opener && state.opener.focus();
+}
+$('close').addEventListener('click', closeLoupe);
+$('kprev').addEventListener('click', () => go(0, -1));
+$('knext').addEventListener('click', () => go(0, 1));
+$('rprev').addEventListener('click', () => go(-1, 0));
+$('rnext').addEventListener('click', () => go(1, 0));
+$('modes').addEventListener('click', (e) => {
+	const m = e.target.closest('button')?.dataset.mode;
+	if (!m) return;
+	stopBlink();
+	state.ref = false;
+	state.mode = m;
+	render();
+});
+$('sizes').addEventListener('click', (e) => {
+	const s = e.target.closest('button')?.dataset.size;
+	if (!s) return;
+	state.size = s;
+	for (const b of $('sizes').children) b.setAttribute('aria-pressed', String(b.dataset.size === s));
+	sizeVars();
+});
+const hold = $('hold');
+hold.addEventListener('pointerdown', (e) => { e.preventDefault(); stopBlink(); hold.setPointerCapture(e.pointerId); setRef(true); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => hold.addEventListener(t, () => setRef(false)));
+hold.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); setRef(true); } });
+hold.addEventListener('keyup', (e) => { if (e.key === 'Enter') setRef(false); });
+hold.addEventListener('contextmenu', (e) => e.preventDefault());
+$('blink').addEventListener('click', toggleBlink);
+window.addEventListener('resize', () => { if (!loupe.hidden) sizeVars(); });
+document.addEventListener('keydown', (e) => {
+	if (loupe.hidden) return;
+	if (e.key === 'Escape') { e.preventDefault(); closeLoupe(); }
+	else if (e.key === 'ArrowLeft') { e.preventDefault(); go(0, -1); }
+	else if (e.key === 'ArrowRight') { e.preventDefault(); go(0, 1); }
+	else if (e.key === 'ArrowUp') { e.preventDefault(); go(-1, 0); }
+	else if (e.key === 'ArrowDown') { e.preventDefault(); go(1, 0); }
+	else if (e.key === ' ' && !e.repeat) { e.preventDefault(); stopBlink(); setRef(true); }
+	else if (e.key === 'b' || e.key === 'B') toggleBlink();
+	else if (e.key === 'd' || e.key === 'D') { stopBlink(); state.ref = false; state.mode = state.mode === 'diff' ? 'flip' : 'diff'; render(); }
+	else if (e.key === 'Tab') {
+		const f = [...loupe.querySelectorAll('button:not([hidden])')].filter((b) => b.offsetParent !== null);
+		if (!f.length) return;
+		if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+		else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+	}
+});
+document.addEventListener('keyup', (e) => { if (!loupe.hidden && e.key === ' ') setRef(false); });
+</script>

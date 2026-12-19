@@ -1,0 +1,81 @@
+// src/routes/sitemap.xml/+server.ts
+// Dynamic sitemap.xml generator for SvelteKit.
+// A proven SvelteKit starter's pattern (env-driven, fallback-safe).
+//
+// Setup:
+//   1. Copy this file to src/routes/sitemap.xml/+server.ts
+//   2. Set PUBLIC_SITE_URL env var (e.g., https://example.com)
+//   3. Implement getSitemapData() to return your route inventory
+//   4. Verify: bun run build && bun run preview, then curl localhost:4173/sitemap.xml
+
+import type { RequestHandler } from './$types';
+
+const SITE_URL = (import.meta.env.PUBLIC_SITE_URL ?? 'https://example.com').replace(/\/$/, '');
+
+interface SitemapEntry {
+	loc: string;        // absolute URL
+	lastmod?: string;   // ISO 8601 date (YYYY-MM-DD)
+	// NOTE: Google ignores <priority> and <changefreq> as of 2026 — do not emit.
+}
+
+/**
+ * Replace this with your repo's route enumeration.
+ * Typical pattern: import your content loader (posts, products, docs),
+ * map entries to { loc, lastmod }.
+ */
+async function getSitemapData(): Promise<SitemapEntry[]> {
+	const staticPages: SitemapEntry[] = [
+		{ loc: `${SITE_URL}/`, lastmod: new Date().toISOString().slice(0, 10) },
+		// Add more static routes as needed
+	];
+
+	// Dynamic content example (commented placeholder):
+	// const posts = await loadPosts();
+	// const dynamic: SitemapEntry[] = posts.map((post) => ({
+	//   loc: `${SITE_URL}/blog/${post.slug}`,
+	//   lastmod: post.updatedAt ?? post.publishedAt,
+	// }));
+
+	return [...staticPages /* , ...dynamic */];
+}
+
+function entriesToXml(entries: SitemapEntry[]): string {
+	const urls = entries
+		.map((e) => {
+			const lastmod = e.lastmod ? `\n    <lastmod>${e.lastmod}</lastmod>` : '';
+			return `  <url>\n    <loc>${e.loc}</loc>${lastmod}\n  </url>`;
+		})
+		.join('\n');
+	return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls}
+</urlset>`;
+}
+
+// Fallback sitemap when getSitemapData() throws (e.g., content layer down)
+const FALLBACK_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${SITE_URL}/</loc>
+  </url>
+</urlset>`;
+
+export const GET: RequestHandler = async () => {
+	let body: string;
+	try {
+		const entries = await getSitemapData();
+		body = entriesToXml(entries);
+	} catch (e) {
+		console.error('[sitemap] failed to build entries, serving fallback:', e);
+		body = FALLBACK_XML;
+	}
+
+	return new Response(body, {
+		headers: {
+			'Content-Type': 'application/xml; charset=utf-8',
+			'Cache-Control': 'public, max-age=3600',
+		},
+	});
+};
+
+export const prerender = true;

@@ -1,0 +1,58 @@
+# stack-profiles.yml — framework profiles for /preflight stack detection.
+#
+# detect-stack.sh resolves the framework-derived descriptor fields
+# (staticDir, routeConvention, hydrationProbe) from the `frameworks:` map below.
+# preflight-local.sh reads staticDir/routeDir/headBlockElement/routeComponentGlobs,
+# preflight-hydration.ts reads hydrationProbe, and report.sh reads previewGateFiles.
+# headFilePaths, routeHeadPattern and dynamicRouteGlobs are not read by any script yet.
+#
+# Extension point: add a framework row (next, astro, nuxt) — no code change in
+# detect-stack.sh. Note: Next needs routeConvention split into
+# app-router vs pages-router, and Astro hydrates per-island (not one probe), so
+# those rows are deliberately deferred until a real consumer exists.
+#
+# hosts: section — verificationDnsApi drives DNS-first ownership verification.
+# serveCommand / cspDelivery are left out until something reads them (serveCommand → a CI
+# check that knows static vs SSR; cspDelivery → a host-aware CSP installer).
+# NOTE: verificationDnsApi is the DNS *provider's* API, which is NOT host-determined (a site
+# can be hosted on one platform and use another company's DNS). The host default below is a
+# fallback; set the real value per-repo via .claude/preflight.local.yml `verificationDnsApi:`.
+
+frameworks:
+  svelte:
+    staticDir: static
+    routeConvention: sveltekit
+    routeDir: src/routes
+    hydrationProbe: sveltekit # selector → preflight-hydration's SvelteKit bootstrap probe
+    headFilePaths:
+      - src/app.html
+    headBlockElement: svelte:head # per-route head injection element (has_per_route_head)
+    routeComponentGlobs: # route component files that may carry a head block
+      - "+page.svelte"
+      - "+layout.svelte"
+    routeHeadPattern: "<svelte:head>"
+    dynamicRouteGlobs:
+      - "src/routes/**/+server.ts"
+      - "src/routes/**/+server.js"
+    previewGateFiles: # middleware files that may carry a BASIC_AUTH / preview gate (report.sh profile autodetect)
+      - src/hooks.server.ts
+      - src/hooks.server.js
+
+# Host profiles. verificationDnsApi (cloudflare | manual | a DNS provider's name) drives DNS-first
+# ownership verification (Google TXT, Bing CNAME). Host default is a fallback — override
+# per-repo in .claude/preflight.local.yml since the DNS provider is not host-determined.
+hosts:
+  render:
+    verificationDnsApi: manual # DNS provider varies; set it per repo in .claude/preflight.local.yml
+  cloudflare:
+    verificationDnsApi: cloudflare # Cloudflare manages DNS + hosting together
+  vercel:
+    verificationDnsApi: manual
+  netlify:
+    verificationDnsApi: manual
+  fly:
+    verificationDnsApi: manual
+  digitalocean:
+    verificationDnsApi: manual
+  unknown:
+    verificationDnsApi: manual

@@ -1,0 +1,70 @@
+#!/usr/bin/env bun
+// scripts/validate-env.ts
+// Pre-build env validation, after a proven SvelteKit starter's pattern.
+//
+// Setup:
+//   1. Copy to scripts/validate-env.ts
+//   2. Add to package.json:
+//        "predev": "bun scripts/validate-env.ts",
+//        "prebuild": "bun scripts/validate-env.ts"
+//   3. Edit REQUIRED below to your env shape
+//
+// Failure mode: missing/invalid env → friendly actionable error → exit 1
+// → blocks build + dev. Better than runtime failure deep in CI.
+
+interface EnvSpec {
+	key: string;
+	example: string;
+	description: string;
+	validate?: (val: string) => string | null; // return null if valid, error message otherwise
+}
+
+const REQUIRED: EnvSpec[] = [
+	{
+		key: 'PUBLIC_SITE_URL',
+		example: 'https://example.com',
+		description: 'Canonical site URL (used by sitemap.xml, robots.txt, og:url).',
+		validate: (v) => {
+			try {
+				const u = new URL(v);
+				if (!u.protocol.startsWith('http')) return 'Must be http(s):// URL';
+				if (v.endsWith('/')) return 'No trailing slash';
+				return null;
+			} catch {
+				return 'Not a valid URL';
+			}
+		},
+	},
+	{
+		key: 'PUBLIC_SITE_NAME',
+		example: 'My Site',
+		description: 'Display name used in <title>, og:site_name, manifest name.',
+	},
+];
+
+const errors: string[] = [];
+const env = (process.env as Record<string, string | undefined>);
+
+for (const spec of REQUIRED) {
+	const val = env[spec.key];
+	if (!val) {
+		errors.push(`✗ ${spec.key} is missing. ${spec.description} Example: ${spec.example}`);
+		continue;
+	}
+	if (spec.validate) {
+		const validationError = spec.validate(val);
+		if (validationError) {
+			errors.push(`✗ ${spec.key}=${val} is invalid: ${validationError}. Example: ${spec.example}`);
+		}
+	}
+}
+
+if (errors.length > 0) {
+	console.error('\nEnvironment validation failed:\n');
+	for (const e of errors) console.error('  ' + e);
+	console.error('\nSet the missing/invalid env vars and retry. For local dev, add to .env or .env.local.');
+	console.error('CI: configure secrets in your CI platform.\n');
+	process.exit(1);
+}
+
+console.log('✓ Environment validation passed (' + REQUIRED.length + ' keys)');

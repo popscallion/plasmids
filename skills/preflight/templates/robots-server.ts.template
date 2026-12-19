@@ -1,0 +1,69 @@
+// src/routes/robots.txt/+server.ts
+// Dynamic robots.txt generator for SvelteKit.
+//
+// Why dynamic: env-driven sitemap URL; per-environment AI-crawler policy.
+// AI crawler strings (current 2026-Q2) — see references/ai-crawler-strings-2026.md
+//
+// Setup:
+//   1. Copy to src/routes/robots.txt/+server.ts
+//   2. Set PUBLIC_SITE_URL env var
+//   3. Edit AI_TRAINING_BLOCK below to your policy
+//   4. Add `Sitemap:` URL matches your sitemap.xml endpoint
+
+import type { RequestHandler } from './$types';
+
+const SITE_URL = (import.meta.env.PUBLIC_SITE_URL ?? 'https://example.com').replace(/\/$/, '');
+
+// Policy decision — block AI training crawlers but allow AI search/answer crawlers.
+// Set to false to allow all (default of pre-AI internet).
+const BLOCK_AI_TRAINING = true;
+
+const AI_TRAINING_CRAWLERS = [
+	'GPTBot',                 // OpenAI training
+	'ClaudeBot',              // Anthropic training (Claude-Web and anthropic-ai deprecated)
+	'Google-Extended',        // Gemini training (distinct from Googlebot for search)
+	'CCBot',                  // Common Crawl
+	'Bytespider',             // ByteDance
+	'Meta-ExternalAgent',     // Meta / Llama
+	'Amazonbot',              // Amazon
+	'Applebot-Extended',      // Apple Intelligence
+	'Diffbot',                // Diffbot knowledge graph
+	'cohere-ai',              // Cohere
+	'PetalBot',               // Huawei
+];
+
+// Always allowed (search/answer engines that drive traffic back)
+// Listed here as documentation — explicit Allow is not required because default is allow.
+// const SEARCH_ANSWER_ENGINES = [
+//   'Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User',
+//   'Claude-SearchBot', 'Claude-User', 'PerplexityBot',
+// ];
+
+export const GET: RequestHandler = () => {
+	const lines: string[] = [];
+
+	if (BLOCK_AI_TRAINING) {
+		lines.push('# Block AI training crawlers');
+		for (const ua of AI_TRAINING_CRAWLERS) {
+			lines.push(`User-agent: ${ua}`);
+			lines.push('Disallow: /');
+			lines.push('');
+		}
+	}
+
+	lines.push('# Everything else allowed');
+	lines.push('User-agent: *');
+	lines.push('Disallow: /admin');
+	lines.push('Disallow: /api');
+	lines.push('');
+	lines.push(`Sitemap: ${SITE_URL}/sitemap.xml`);
+
+	return new Response(lines.join('\n'), {
+		headers: {
+			'Content-Type': 'text/plain; charset=utf-8',
+			'Cache-Control': 'public, max-age=3600',
+		},
+	});
+};
+
+export const prerender = true;

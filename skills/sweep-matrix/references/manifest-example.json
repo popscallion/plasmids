@@ -1,0 +1,25 @@
+{
+	"title": "Blur Sweep",
+	"slug": "blur-sweep",
+	"lede": "The example page at three positions, with three blur settings. Every cell is compared against the sharp row at the same position. Pick a cell to see it at the phone's size, flip it against the reference, or see where it differs.",
+	"facts": [
+		"viewport <b>390×640 @3</b>",
+		"state set by <code>?blur=</code> and <code>setT(t)</code>"
+	],
+	"reference": "sharp",
+	"rowsLabel": "Blur <span class=\"dim\">(?blur=)</span>",
+	"rows": [
+		{ "id": "sharp", "desc": "No blur. Every other row is compared with this one." },
+		{ "id": "blur2", "tag": ["trade", "possible trade"], "desc": "A 2 px blur: softer edges, the same shape." },
+		{ "id": "blur6", "tag": ["content", "changes content"], "desc": "A 6 px blur: the edge visibly spreads." }
+	],
+	"cols": [
+		{ "id": "t0", "label": "Left", "sub": "t = 0" },
+		{ "id": "t1", "label": "Middle", "sub": "t = 0.5" },
+		{ "id": "t2", "label": "Right", "sub": "t = 1" }
+	],
+	"device": { "cssWidth": 390, "label": "Phone size" },
+	"notes": [
+		"<b>Stills can't show motion.</b> Judge anything that moves on the device itself."
+	]
+}
