@@ -65,7 +65,7 @@ fi
 # File paths are taken out first, so a long path such as /home/me/projects/site/src/components is
 # not mistaken for a key.
 TASK_NO_PATHS=$(printf '%s' "$TASK" | sed -E 's#(^|[[:space:]])(~|\.{0,2})/[^[:space:]]*#\1#g')
-if printf '%s' "$TASK_NO_PATHS" | grep -qE '[A-Za-z0-9+/_-]{40,}'; then
+if grep -qE '[A-Za-z0-9+/_-]{40,}' <<< "$TASK_NO_PATHS"; then
     echo "✗ task description contains a long alphanumeric token (likely secret)" >&2
     echo "  Both Codex and Gemini persist prompts to disk regardless of --ephemeral." >&2
     echo "  Restate the task without the literal secret; reference it indirectly." >&2
